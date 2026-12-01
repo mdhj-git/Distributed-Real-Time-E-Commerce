@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  external_labels:
+    project: distributed-real-time-e-commerce
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+scrape_configs:
+  # r6: the app endpoint reads Redis counters, so one scrape exposes all replicas.
+  - job_name: app
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['nginx:80']
+        labels:
+          service: app
+
+  - job_name: inventory
+    static_configs:
+      - targets: ['inventory:9464']
+        labels:
+          service: inventory
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['prometheus:9090']
