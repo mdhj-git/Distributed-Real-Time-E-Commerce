@@ -7,11 +7,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Modules\Shared\Metrics\MetricsCollector;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class RequestId
 {
+    public function __construct(private readonly MetricsCollector $metrics)
+    {
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $startedAt = hrtime(true);
@@ -28,7 +33,28 @@ class RequestId
             $this->logRequest($request, $response, $startedAt);
         }
 
+        if (! $request->is('metrics')) {
+            $this->recordMetrics($response, $startedAt);
+        }
+
         return $response;
+    }
+
+    /**
+     * Requirement 6: metrics are best-effort and can never turn a fine request into a 500.
+     */
+    private function recordMetrics(Response $response, int $startedAt): void
+    {
+        try {
+            $instance = (string) (env('METRICS_INSTANCE') ?: gethostname());
+            $this->metrics->recordRequest(
+                $instance,
+                $response->getStatusCode(),
+                (hrtime(true) - $startedAt) / 1e9,
+            );
+        } catch (Throwable $e) {
+            error_log('Metrics record failed: '.$e->getMessage());
+        }
     }
 
     /**

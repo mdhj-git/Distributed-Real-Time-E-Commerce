@@ -8,6 +8,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Log;
 use Modules\Notifications\Services\Email\EmailSender;
 use Modules\Users\Contracts\UserDirectory;
@@ -25,21 +26,22 @@ class SendOrderEmailJob implements ShouldQueue
         public readonly int $userId,
         public readonly string $subject,
         public readonly string $body,
-        // r5: stable business key (order id + event). Messages already queued before
-        // this field existed still work: the fallback is derived from the payload.
         public readonly ?string $idempotencyKey = null,
+        // r6: the HTTP request id travels inside the job so worker logs join the same trace.
+        public readonly ?string $requestId = null,
     ) {
         $this->onQueue('orders');
     }
 
     public function handle(EmailSender $sender, UserDirectory $users): void
     {
+        if (is_string($this->requestId) && $this->requestId !== '') {
+            Context::add('request_id', $this->requestId);
+        }
+
         $key = $this->idempotencyKey ?? sha1($this->userId.'|'.$this->subject.'|'.$this->body);
         $lockKey = 'order-email:'.$key;
 
-        // r5: multiple workers consume the same queue and delivery is at-least-once.
-        // Cache::add is atomic on Redis: only one worker can own this key. The lock is
-        // released if sending fails, so a real retry still gets its three attempts.
         if (! Cache::add($lockKey, true, now()->addDay())) {
             Log::info('Duplicate order email skipped.', [
                 'user_id' => $this->userId,
@@ -83,6 +85,10 @@ class SendOrderEmailJob implements ShouldQueue
     /** Runs once, after the last attempt failed. */
     public function failed(Throwable $e): void
     {
+        if (is_string($this->requestId) && $this->requestId !== '') {
+            Context::add('request_id', $this->requestId);
+        }
+
         Log::error('Order email failed after all attempts.', [
             'user_id' => $this->userId,
             'subject' => $this->subject,
