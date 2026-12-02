@@ -16,6 +16,8 @@ scrape_configs:
   # r6: the app endpoint reads Redis counters, so one scrape exposes all replicas.
   - job_name: app
     metrics_path: /metrics
+    # The app exports its own `instance` label (container hostname); keep it instead of renaming it to exported_instance.
+    honor_labels: true
     static_configs:
       - targets: ['nginx:80']
         labels:

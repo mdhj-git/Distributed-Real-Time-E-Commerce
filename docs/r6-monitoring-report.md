@@ -21,7 +21,7 @@
 
 | المقياس | المصدر | السؤال الذي يجيب عنه | ربطه بمتطلب سابق |
 |---|---|---|---|
-| `http_requests_total{instance,status}` | Redis، تكتبه كل نسخة عبر `RequestId` middleware | هل التوزيع متوازن؟ وكم نسبة الأخطاء؟ | R5 (least_conn) |
+| `http_requests_total{instance,status}` | Redis، تكتبه كل نسخة عبر `RequestId` middleware | هل التوزيع متوازن؟ وكم نسبة الأخطاء؟ | R5 (load distribution) |
 | `http_request_duration_seconds_bucket` (histogram) | Redis، نفس المصدر | ما الـ p95؟ | R3 (الأداء) |
 | `rabbitmq_queue_messages_ready` / `..._unacknowledged` | RabbitMQ Management API عبر `MetricsCollector` | هل العمّال يواكبون الطابور؟ | R4 (الطوابير) |
 | `queue_workers_active` | نبضات Redis من `r6:worker-heartbeat` | هل العمّال ما زالوا أحياء؟ | R4 |
