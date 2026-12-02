@@ -111,7 +111,8 @@ return [
                 'stream' => 'php://stderr',
             ],
             'formatter' => env('LOG_STDERR_FORMATTER'),
-            'processors' => [PsrLogMessageProcessor::class],
+            // r6: JSON lines with a stable request_id on every record.
+            'processors' => [PsrLogMessageProcessor::class, \App\Logging\ObservabilityProcessor::class],
         ],
 
         'syslog' => [

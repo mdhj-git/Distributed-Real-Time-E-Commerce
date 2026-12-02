@@ -5,6 +5,7 @@ const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');
 
 const logger = require('./logger');
+const metrics = require('./metrics');
 const { pool, ensureSchema } = require('./db');
 
 const getStock = require('./handlers/getStock');
@@ -37,6 +38,7 @@ function wrap(name, handler) {
     const done = (err, response) => {
       const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
       const status = err ? (err.code !== undefined ? err.code : grpc.status.INTERNAL) : grpc.status.OK;
+      metrics.record(name, status, durationMs / 1000);
 
       logger.info(name, {
         request_id: requestId,
@@ -73,6 +75,10 @@ async function waitForDatabase(retries = 20, delayMs = 2000) {
 async function main() {
   await waitForDatabase();
 
+  const metricsPort = process.env.INVENTORY_METRICS_PORT || '9464';
+  const metricsServer = metrics.start(metricsPort);
+  logger.info('inventory metrics endpoint listening', { port: metricsPort });
+
   const server = new grpc.Server();
 
   server.addService(inventoryProto.Inventory.service, {
@@ -100,6 +106,7 @@ async function main() {
     shuttingDown = true;
 
     logger.info('shutting down');
+    metricsServer.close();
 
     const forceTimer = setTimeout(() => {
       logger.error('graceful shutdown timed out, forcing');

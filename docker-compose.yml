@@ -10,6 +10,9 @@ services:
     image: distributed-real-time-e-commerce-app:latest
     environment:
       RUN_SETUP: "1"
+      SERVICE_NAME: migrate
+      LOG_CHANNEL: stderr
+      LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
     command: ["true"]
     volumes:
       - .:/var/www
@@ -32,6 +35,9 @@ services:
       replicas: 3
     environment:
       RUN_SETUP: "0"
+      SERVICE_NAME: app
+      LOG_CHANNEL: stderr
+      LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
     volumes:
       - .:/var/www
       - ./docker/app/entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
@@ -147,7 +153,12 @@ services:
       context: ./docker/app
     deploy:
       replicas: 3
-    entrypoint: ["sh", "-c", "php artisan rabbitmq:queue-declare orders.failed && exec php artisan queue:work rabbitmq --queue=orders --tries=3 --backoff=5"]
+    environment:
+      SERVICE_NAME: worker
+      LOG_CHANNEL: stderr
+      LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
+    # r6: the heartbeat runs beside queue:work; a stopped worker stops publishing.
+    entrypoint: ["sh", "-c", "php artisan rabbitmq:queue-declare orders.failed && php artisan r6:worker-heartbeat & exec php artisan queue:work rabbitmq --queue=orders --tries=3 --backoff=5"]
     restart: unless-stopped
     volumes:
       - .:/var/www
@@ -193,6 +204,7 @@ services:
       INVENTORY_DB_USER: ${INVENTORY_DB_USER}
       INVENTORY_DB_PASS: ${INVENTORY_DB_PASS}
       INVENTORY_GRPC_PORT: 50051
+      INVENTORY_METRICS_PORT: 9464
     depends_on:
       inventory-db:
         condition: service_healthy
@@ -238,8 +250,61 @@ services:
       nginx:
         condition: service_started
 
+  # r6: the chosen stack from the L6 slides — Prometheus collects, Grafana shows.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      nginx:
+        condition: service_started
+      inventory:
+        condition: service_started
+      alertmanager:
+        condition: service_started
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    ports:
+      - "9093:9093"
+
+  # A local webhook receiver: `docker compose logs alert-sink` is the alert proof.
+  alert-sink:
+    image: python:3.12-alpine
+    command: ["python", "/app/sink.py"]
+    volumes:
+      - ./monitoring/alert-sink/sink.py:/app/sink.py:ro
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+
 volumes:
   mysql_data:
   mysql_replica_data:
   inventory_db_data:
   rabbitmq_data:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:

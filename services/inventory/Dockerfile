@@ -10,6 +10,6 @@ COPY --chown=node:node proto ./proto
 
 USER node
 
-EXPOSE 50051
+EXPOSE 50051 9464
 
 CMD ["node", "src/server.js"]

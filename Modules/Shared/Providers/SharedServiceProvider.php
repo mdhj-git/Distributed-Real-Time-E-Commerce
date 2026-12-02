@@ -6,6 +6,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Modules\Shared\Console\WorkerHeartbeatCommand;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class SharedServiceProvider extends ModuleServiceProvider
@@ -53,5 +54,9 @@ class SharedServiceProvider extends ModuleServiceProvider
 
         // Keyed by IP only, so a throttled route never depends on the JWT guard or its secret.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute((int) config('ratelimit.api_per_minute', 60))->by($request->ip()));
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([WorkerHeartbeatCommand::class]);
+        }
     }
 }

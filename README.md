@@ -302,3 +302,18 @@ Windows PowerShell:
 docker compose up -d --build
 1..10 | ForEach-Object { curl.exe -sI http://127.0.0.1:8080/api/v1/health | Select-String -Pattern '^X-Served-By' }
 ```
+
+## المراقبة والقابلية للملاحظة (المتطلب السادس)
+
+الأدوات المختارة: **Prometheus** للجمع + **Grafana** للوحات + **Alertmanager** للتنبيهات، مع سجلات JSON بمعرّف طلب واحد يمرّ عبر التطبيق والمخزون والعامل.
+
+```bash
+docker compose up -d --build
+# اللوحة:   http://localhost:3000
+# Prometheus: http://localhost:9090
+# Alertmanager: http://localhost:9093
+# المقاييس: http://localhost:8080/metrics
+```
+
+الشرح الكامل، لماذا اخترنا هذه الأدوات، حدود التنبيهات، وسيناريو العرض (حمل → إيقاف خدمة → بحث بمعرّف طلب): [docs/r6-monitoring-report.md](docs/r6-monitoring-report.md).
+
